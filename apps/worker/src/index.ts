@@ -1,6 +1,7 @@
 import { Hono } from 'hono'
 import { coreTools, type Env } from './tools.core.js'
 import agent, { ActAgt, getActiveWorker } from '@camp_candor/100.agent/hunt'
+import focus, { ActFoc } from '@camp_candor/006.focus/hunt'
 // import { customTools } from './tools.custom.js'
 
 // ----------------------------------------------------------------------------
@@ -50,7 +51,7 @@ const app = new Hono<{ Bindings: Env }>()
 
 // Root Health & Verification Endpoint
 app.get('/', async (c) => {
-    const bit = await agent.hunt(ActAgt.TEST_AGENT, {})
+    const bit = await focus.hunt(ActFoc.TEST_FOCUS, {})
     return c.text(`NPM AGENT EDGE CONTROL PLANE IS LIVE ${JSON.stringify(bit)}`)
 })
 

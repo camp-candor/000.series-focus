@@ -23,6 +23,7 @@
     "exclude": ["node_modules", "dist"],
     "references": [
         { "path": "./packages/100.agent" },
+        { "path": "./packages/006.focus" },
         { "path": "./apps/worker" }
     ]
 }

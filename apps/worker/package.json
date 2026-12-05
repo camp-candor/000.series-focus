@@ -13,6 +13,7 @@
         "test:audit:staging": "vitest run -c vitest.audit.config.ts"
     },
     "dependencies": {
+        "@camp_candor/006.focus": "*",
         "@camp_candor/100.agent": "*",
         "@clerk/backend": "3.0.1",
         "@funtuantw/pi-agent-cf": "latest",
