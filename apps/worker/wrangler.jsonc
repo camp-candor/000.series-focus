@@ -29,7 +29,7 @@
     },
     "env": {
         "staging": {
-            "name": "series-focus-staging",
+            "name": "000-series-focus-staging",
             "workers_dev": true,
             "ai": {
                 "binding": "AI",

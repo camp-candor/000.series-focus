@@ -13,7 +13,7 @@
     },
     "env": {
         "staging": {
-            "name": "series-focus-staging",
+            "name": "000-series-focus-staging",
         },
     },
 }
