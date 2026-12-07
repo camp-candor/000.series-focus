@@ -1,0 +1,7 @@
+export const INIT_AIRLOCK = '[Airlock action] Init Airlock'
+export const COMPILE_ACTOR_CONTEXT = '[Airlock action] Compile Actor Context'
+export const LINT_SOMATIC_TURN = '[Airlock action] Lint Somatic Turn'
+export const SCAN_EPISTEMIC_LEAK = '[Airlock action] Scan Epistemic Leak'
+export const TRANSFORM_FOR_OBSERVER = '[Airlock action] Transform For Observer'
+export const READ_VIOLATIONS = '[Airlock action] Read Violations'
+export const CLEAR_VIOLATIONS = '[Airlock action] Clear Violations'

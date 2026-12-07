@@ -8,8 +8,33 @@
     "observability": {
         "enabled": false,
     },
+    "durable_objects": {
+        "bindings": [
+            {
+                "name": "AGENT_SESSION",
+                "class_name": "AgentSessionDO",
+            },
+            {
+                "name": "SCENE_ARBITER",
+                "class_name": "SceneArbiterDO",
+            },
+        ],
+    },
+    "migrations": [
+        {
+            "tag": "v1",
+            "new_sqlite_classes": ["AgentSessionDO"],
+        },
+        {
+            "tag": "v2",
+            "new_sqlite_classes": ["SceneArbiterDO"],
+        },
+    ],
     "alias": {
         "ajv": "../../node_modules/@funtuantw/pi-agent-cf/stubs/ajv.js",
+        "dotenv": "./test/utils/dotenv.stub.ts",
+        "fs": "./test/utils/fs.stub.ts",
+        "@mariozechner/pi-ai": "./test/utils/pi-ai.stub.ts",
     },
     "env": {
         "staging": {

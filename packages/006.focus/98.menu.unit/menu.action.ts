@@ -157,6 +157,30 @@ export class GraphicsmagicMenu implements Action {
     constructor(public bale: MenuBit) {}
 }
 
+export const CAST_MENU = '[Menu action] Cast Menu'
+export class CastMenu implements Action {
+    readonly type = CAST_MENU
+    constructor(public bale: MenuBit) {}
+}
+
+export const AIRLOCK_MENU = '[Menu action] Airlock Menu'
+export class AirlockMenu implements Action {
+    readonly type = AIRLOCK_MENU
+    constructor(public bale: MenuBit) {}
+}
+
+export const CONDUCTOR_MENU = '[Menu action] Conductor Menu'
+export class ConductorMenu implements Action {
+    readonly type = CONDUCTOR_MENU
+    constructor(public bale: MenuBit) {}
+}
+
+export const EDGE_MENU = '[Menu action] Edge Menu'
+export class EdgeMenu implements Action {
+    readonly type = EDGE_MENU
+    constructor(public bale: MenuBit) {}
+}
+
 export type Actions =
     | InitMenu
     | ClickupMenu
@@ -184,3 +208,7 @@ export type Actions =
     | DataMenu
     | AgentMenu
     | GraphicsmagicMenu
+    | CastMenu
+    | AirlockMenu
+    | ConductorMenu
+    | EdgeMenu

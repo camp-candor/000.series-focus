@@ -19,19 +19,73 @@ const agent = {
 
 let activeWorker: any = null
 
+export type SessionPersonaResolver = (sessionId: string, env: any) => string
+export type SessionToolsResolver = (sessionId: string, env: any) => any[]
+
+let activeSessionPersonaResolver: SessionPersonaResolver | null = null
+let activeSessionToolsResolver: SessionToolsResolver | null = null
+let activeFallbackPrompt = ''
+let activeFallbackCoreTools: ((env: any) => any[]) | null = null
+
+export const resolveAgentSessionPersona = (
+    sessionId: string,
+    env: any = {},
+): string => {
+    if (activeSessionPersonaResolver) {
+        return activeSessionPersonaResolver(sessionId, env).trim()
+    }
+    return activeFallbackPrompt
+}
+
+export const resolveAgentSessionTools = (
+    sessionId: string,
+    env: any = {},
+): any[] => {
+    if (activeSessionToolsResolver) {
+        return [...activeSessionToolsResolver(sessionId, env)]
+    }
+    return activeFallbackCoreTools ? [...activeFallbackCoreTools(env)] : []
+}
+
 export const getActiveWorker = () => activeWorker
 
 export const initAgent = (cpy: AgentModel, bal: AgentBit, ste: State) => {
     const cfModel = bal.dat?.cfModel ?? bal.dat
     const getCoreTools = bal.dat?.coreTools
+    const resolveSessionPersona = bal.dat?.resolveSessionPersona as
+        SessionPersonaResolver | undefined
+    const resolveSessionTools = bal.dat?.resolveSessionTools as
+        SessionToolsResolver | undefined
+
+    activeSessionPersonaResolver = resolveSessionPersona ?? null
+    activeSessionToolsResolver = resolveSessionTools ?? null
+    activeFallbackPrompt = (bal.src || '').trim()
+    activeFallbackCoreTools = getCoreTools ?? null
 
     activeWorker = createAgentWorker<any>({
-        systemPrompt: (env) => {
-            cfModel.baseUrl = `https://api.cloudflare.com/client/v4/accounts/${env.CLOUDFLARE_ACCOUNT_ID}/ai/v1`
-            return bal.src.trim()
+        systemPrompt: (env: any, sessionId?: string) => {
+            if (cfModel && env?.CLOUDFLARE_ACCOUNT_ID) {
+                cfModel.baseUrl = `https://api.cloudflare.com/client/v4/accounts/${env.CLOUDFLARE_ACCOUNT_ID}/ai/v1`
+            }
+            const resolvedSessionId =
+                sessionId || env?.__ACTIVE_SESSION_ID__ || ''
+            if (resolvedSessionId && activeSessionPersonaResolver) {
+                return activeSessionPersonaResolver(
+                    resolvedSessionId,
+                    env,
+                ).trim()
+            }
+            return activeFallbackPrompt
         },
         model: cfModel,
-        tools: (env) => (getCoreTools ? [...getCoreTools(env)] : []),
+        tools: (env: any, sessionId?: string) => {
+            const resolvedSessionId =
+                sessionId || env?.__ACTIVE_SESSION_ID__ || ''
+            if (resolvedSessionId && activeSessionToolsResolver) {
+                return [...activeSessionToolsResolver(resolvedSessionId, env)]
+            }
+            return getCoreTools ? [...getCoreTools(env)] : []
+        },
         getApiKey: (provider, env) => {
             if (provider === 'openai') return env.CLOUDFLARE_API_TOKEN
             return undefined

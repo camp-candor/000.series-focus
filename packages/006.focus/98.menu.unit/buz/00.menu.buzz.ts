@@ -65,6 +65,11 @@ export const updateMenu = async (cpy: MenuModel, bal: MenuBit, ste: State) => {
         ActOlm.UPDATE_FOCUS.split(']')[1],
         ActOlm.TEST_FOCUS.split(']')[1],
         ActOlm.LIST_FOCUS.split(']')[1],
+        'Cast Dossier Menu',
+        'Hexmap Stage Menu',
+        'Epistemic Airlock Menu',
+        'Scene Conductor Menu',
+        'Edge Switchboard Menu',
         'ROOT MENU',
     ]
 
@@ -125,6 +130,26 @@ export const updateMenu = async (cpy: MenuModel, bal: MenuBit, ste: State) => {
 
         case 'ROOT MENU':
             if (rootSlv != null) rootSlv({ mnuBit: { idx: 'root-menu' } })
+            return cpy
+
+        case 'Cast Dossier Menu':
+            bit = await ste.hunt(ActMnu.CAST_MENU, {})
+            return cpy
+
+        case 'Hexmap Stage Menu':
+            bit = await ste.hunt(ActMnu.HEXMAP_MENU, {})
+            return cpy
+
+        case 'Epistemic Airlock Menu':
+            bit = await ste.hunt(ActMnu.AIRLOCK_MENU, {})
+            return cpy
+
+        case 'Scene Conductor Menu':
+            bit = await ste.hunt(ActMnu.CONDUCTOR_MENU, {})
+            return cpy
+
+        case 'Edge Switchboard Menu':
+            bit = await ste.hunt(ActMnu.EDGE_MENU, {})
             return cpy
 
         default:

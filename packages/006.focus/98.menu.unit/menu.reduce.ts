@@ -16,6 +16,21 @@ export function reducer(
         case Act.INIT_MENU:
             return Buzz.initMenu(clone(model), act.bale, state)
 
+        case Act.CAST_MENU:
+            return Buzz.castMenu(clone(model), act.bale, state)
+
+        case Act.HEXMAP_MENU:
+            return Buzz.hexmapMenu(clone(model), act.bale, state)
+
+        case Act.AIRLOCK_MENU:
+            return Buzz.airlockMenu(clone(model), act.bale, state)
+
+        case Act.CONDUCTOR_MENU:
+            return Buzz.conductorMenu(clone(model), act.bale, state)
+
+        case Act.EDGE_MENU:
+            return Buzz.edgeMenu(clone(model), act.bale, state)
+
         default:
             return model
     }

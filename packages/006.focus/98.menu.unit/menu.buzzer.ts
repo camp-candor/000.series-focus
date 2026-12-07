@@ -1,2 +1,7 @@
 export { initMenu } from './buz/00.menu.buzz.js'
 export { updateMenu } from './buz/00.menu.buzz.js'
+export { castMenu } from './buz/menu.cast.js'
+export { hexmapMenu } from './buz/menu.hexmap.js'
+export { airlockMenu } from './buz/menu.airlock.js'
+export { conductorMenu } from './buz/menu.conductor.js'
+export { edgeMenu } from './buz/menu.edge.js'

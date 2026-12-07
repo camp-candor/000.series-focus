@@ -4,6 +4,9 @@
     "main": "src/index.ts",
     "compatibility_date": "2026-01-07",
     "compatibility_flags": ["nodejs_compat"],
+    "triggers": {
+        "crons": ["0 3 * * *"],
+    },
     "observability": {
         "enabled": true,
     },
@@ -16,12 +19,20 @@
                 "name": "AGENT_SESSION",
                 "class_name": "AgentSessionDO",
             },
+            {
+                "name": "SCENE_ARBITER",
+                "class_name": "SceneArbiterDO",
+            },
         ],
     },
     "migrations": [
         {
             "tag": "v1",
             "new_sqlite_classes": ["AgentSessionDO"],
+        },
+        {
+            "tag": "v2",
+            "new_sqlite_classes": ["SceneArbiterDO"],
         },
     ],
     "alias": {
@@ -31,6 +42,9 @@
         "staging": {
             "name": "000-series-focus-staging",
             "workers_dev": true,
+            "triggers": {
+                "crons": ["0 3 * * *"],
+            },
             "ai": {
                 "binding": "AI",
             },
@@ -40,12 +54,20 @@
                         "name": "AGENT_SESSION",
                         "class_name": "AgentSessionDO",
                     },
+                    {
+                        "name": "SCENE_ARBITER",
+                        "class_name": "SceneArbiterDO",
+                    },
                 ],
             },
             "migrations": [
                 {
                     "tag": "v1",
                     "new_sqlite_classes": ["AgentSessionDO"],
+                },
+                {
+                    "tag": "v2",
+                    "new_sqlite_classes": ["SceneArbiterDO"],
                 },
             ],
         },

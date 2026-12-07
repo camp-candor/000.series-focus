@@ -39,6 +39,12 @@ export class ListFocus implements Action {
     constructor(public bale: FocusBit) {}
 }
 
+export const SYNC_FOCUS_HEX = '[Focus action] Sync Focus Hex'
+export class SyncFocusHex implements Action {
+    readonly type = SYNC_FOCUS_HEX
+    constructor(public bale: FocusBit) {}
+}
+
 export type Actions =
     | InitFocus
     | UpdateFocus
@@ -46,3 +52,4 @@ export type Actions =
     | IntellectFocus
     | VisionFocus
     | ListFocus
+    | SyncFocusHex

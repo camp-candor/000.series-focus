@@ -35,5 +35,9 @@ import * as Import from './BEE.js'
 import State from './99.core/state.js'
 
 export * as ActAgt from './00.agent.unit/agent.action.js'
-export { getActiveWorker } from './00.agent.unit/buz/agent.buzz.js'
+export {
+    getActiveWorker,
+    resolveAgentSessionPersona,
+    resolveAgentSessionTools,
+} from './00.agent.unit/buz/agent.buzz.js'
 export default sim

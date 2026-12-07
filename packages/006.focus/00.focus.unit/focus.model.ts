@@ -1,7 +1,8 @@
-import Focus from './fce/focus.interface.js'
+import Focus, { FocusHexPointer } from './fce/focus.interface.js'
 
 export class FocusModel implements Focus {
     // Not used in this implementation, but keeping the class structure
+    hexPointers: Record<string, FocusHexPointer> = {}
 }
 
 /**
