@@ -153,7 +153,10 @@ export const updateMenu = async (cpy: MenuModel, bal: MenuBit, ste: State) => {
             return cpy
 
         default:
-            bit = await ste.hunt(CLOSE_TERMINAL, {})
+            // Terminal teardown lives on the LIBRARY state; route the close
+            // through global.LIBRARY so the Blessed screen actually tears down
+            // instead of dispatching into this package (no terminal reducer).
+            bit = await global.LIBRARY.hunt(CLOSE_TERMINAL, {})
             break
     }
 

@@ -24,7 +24,7 @@ export const gameState = {
     },
     monsters: {
         monster_a: {
-            name: 'Goblin',
+            name: 'PlaceholderActor',
             hp: 10,
             maxHp: 10,
             ac: 12,
