@@ -2,10 +2,12 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import sim, { ActCst, ActHex, ActAir, ActVbx, ActCnd } from '../hunt.js'
 import * as ActMnu from './menu.action.js'
 import {
+    LEFT_PANE_GRID,
     OPEN_CHOICE,
     OPEN_INPUT,
     UPDATE_CONSOLE,
     UPDATE_GRID,
+    openInputPanel,
 } from './buz/menu.helper.js'
 
 describe('98.menu.unit -- Phase 6 Blessed Terminal Submenus', () => {
@@ -23,10 +25,20 @@ describe('98.menu.unit -- Phase 6 Blessed Terminal Submenus', () => {
         choiceNets = []
 
         ;(globalThis as any).LIBRARY = {
-            hunt: vi.fn(async (action: string, bale: any = {}) => {
+            hunt: vi.fn((action: string, bale: any = {}) => {
+                // Mirror apps/995.library/995.library/hunt.ts resolver attachment
+                // so any shared-bale reuse (e.g. LEFT_PANE_GRID) fails loudly.
+                let slv!: (val: any) => void
+                const promo = new Promise<any>((rslv) => {
+                    slv = rslv
+                })
+                if (bale == null) bale = {}
+                if (bale.slv == null) bale.slv = (val0: any) => slv(val0)
+
+                let result: any = {}
                 if (action === UPDATE_GRID) {
                     gridCalls.push(bale)
-                    return {
+                    result = {
                         grdBit: {
                             dat: {
                                 left: '0%',
@@ -36,22 +48,24 @@ describe('98.menu.unit -- Phase 6 Blessed Terminal Submenus', () => {
                             },
                         },
                     }
-                }
-                if (action === UPDATE_CONSOLE) {
+                } else if (action === UPDATE_CONSOLE) {
                     consoleLines.push(String(bale.src ?? ''))
-                    return { cnsBit: { idx: 'ok' } }
-                }
-                if (action === OPEN_CHOICE) {
+                    result = { cnsBit: { idx: 'ok' } }
+                } else if (action === OPEN_CHOICE) {
                     choiceNets.push(bale.net)
                     const next = choiceQueue.shift() ?? ''
-                    return { chcBit: { src: next } }
-                }
-                if (action === OPEN_INPUT) {
+                    result = { chcBit: { src: next } }
+                } else if (action === OPEN_INPUT) {
                     choiceNets.push(bale.net)
                     const next = inputQueue.shift() ?? bale.src ?? ''
-                    return { putBit: { src: next, val: 1 } }
+                    // Mirror 84.input.unit: ENTER submit emits val: 0
+                    result = {
+                        putBit: { idx: 'open-input', src: next, val: 0 },
+                    }
                 }
-                return {}
+
+                bale.slv(result)
+                return promo
             }),
         }
 
@@ -170,5 +184,33 @@ describe('98.menu.unit -- Phase 6 Blessed Terminal Submenus', () => {
                 l.includes('>> [OK] Scene=scene_01 CLOSED'),
             ),
         ).toBe(true)
+    })
+
+    it('accepts val: 0 input submits, cancels on val: -1, and never mutates LEFT_PANE_GRID', async () => {
+        inputQueue = ['typed_actor']
+        const submitted = await openInputPanel('Actor ID', 'fallback_actor')
+        expect(submitted).toEqual({ cancelled: false, value: 'typed_actor' })
+
+        inputQueue = ['']
+        const defaulted = await openInputPanel('Actor ID', 'fallback_actor')
+        expect(defaulted).toEqual({ cancelled: false, value: 'fallback_actor' })
+
+        const origHunt = (globalThis as any).LIBRARY.hunt
+        ;(globalThis as any).LIBRARY.hunt = vi.fn(
+            async (action: string, bale: any = {}) => {
+                if (action === OPEN_INPUT) {
+                    return {
+                        putBit: { idx: 'open-input-cancel', src: '', val: -1 },
+                    }
+                }
+                return origHunt(action, bale)
+            },
+        )
+        const cancelled = await openInputPanel('Actor ID', 'fallback_actor')
+        expect(cancelled).toEqual({ cancelled: true, value: 'fallback_actor' })
+
+        expect(gridCalls.length).toBeGreaterThanOrEqual(2)
+        expect(new Set(gridCalls).size).toBe(gridCalls.length)
+        expect('slv' in LEFT_PANE_GRID).toBe(false)
     })
 })

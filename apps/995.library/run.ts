@@ -10,6 +10,42 @@ import { createRequire } from 'module'
 const require = createRequire(import.meta.url)
 const exec = promisify(execCb)
 
+// ----------------------------------------------------------------------------
+// :: ESM-ONLY DEPENDENCY RESOLUTION SHIM (runner orchestration)
+// ----------------------------------------------------------------------------
+// Some workspace dependencies publish an import-only "exports" map with no
+// CommonJS "require" condition (e.g. @funtuantw/pi-agent-cf). Package pivots
+// are mounted through the CommonJS require hook, so those bare specifiers
+// fail with ERR_PACKAGE_PATH_NOT_EXPORTED even though a working dist entry
+// exists on disk. Redirect such specifiers to their dist entry so the tsx
+// require hook can transpile and load them for CJS callers. Falls through
+// to the original resolver untouched when the dist entry is absent.
+const ESM_ONLY_DIST_REDIRECTS: Record<string, string> = {
+    '@funtuantw/pi-agent-cf': 'dist/index.js',
+}
+{
+    const nodeModule: any = require('module')
+    const origResolveFilename = nodeModule._resolveFilename
+    if (typeof origResolveFilename === 'function') {
+        nodeModule._resolveFilename = function (
+            request: string,
+            ...rest: any[]
+        ) {
+            const rel = ESM_ONLY_DIST_REDIRECTS[request]
+            if (rel) {
+                const direct = path.resolve(
+                    import.meta.dirname,
+                    '../../node_modules',
+                    request,
+                    rel,
+                )
+                if (fs.existsSync(direct)) return direct
+            }
+            return origResolveFilename.call(this, request, ...rest)
+        }
+    }
+}
+
 // 1. Setup CLI
 program
     .option('--first')

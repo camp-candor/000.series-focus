@@ -44,7 +44,10 @@ export const openChoicePanel = async (
 ): Promise<string> => {
     const lib = getLibrary()
     if (!lib?.hunt) return ''
-    const grd = await lib.hunt(UPDATE_GRID, LEFT_PANE_GRID)
+    // The library hunt attaches its resolver to the bale object itself, so
+    // every call must pass a FRESH grid bale. Reusing a shared const would
+    // poison it after the first call and hang every later panel.
+    const grd = await lib.hunt(UPDATE_GRID, { ...LEFT_PANE_GRID })
     const chc = await lib.hunt(OPEN_CHOICE, {
         dat: { clr0: colors.clr0 || 'black', clr1: colors.clr1 || 'yellow' },
         src: 'vertical',
@@ -63,14 +66,22 @@ export const openInputPanel = async (
     await logConsole(
         `:: [INPUT] ${promptLabel} (default: ${defaultValue || 'none'})`,
     )
-    const grd = await lib.hunt(UPDATE_GRID, LEFT_PANE_GRID)
+    // Fresh grid bale per call (see openChoicePanel note): the library hunt
+    // attaches its resolver to the bale, so shared consts must not be reused.
+    const grd = await lib.hunt(UPDATE_GRID, { ...LEFT_PANE_GRID })
     const res = await lib.hunt(OPEN_INPUT, {
         dat: { clr0: 'black', clr1: 'yellow', label: toAscii7(promptLabel) },
         src: toAscii7(defaultValue),
         net: grd?.grdBit?.dat,
     })
+    // The immutable 84.input.unit contract emits:
+    //   ENTER submit -> { src: <typed>, val: 0 }
+    //   ESCAPE       -> { src: '', val: -1 }
+    //   headless     -> { src: <default>, val: 0 }
+    // Cancel only on the explicit escape signal so keyboard-entered or
+    // default-valued submissions always proceed.
     if (
-        res?.putBit?.val === 0 ||
+        res?.putBit?.val === -1 ||
         res?.putBit?.src === null ||
         res?.putBit?.src === undefined
     ) {

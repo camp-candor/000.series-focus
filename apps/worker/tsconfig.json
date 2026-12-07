@@ -10,8 +10,14 @@
             "@cloudflare/workers-types",
             "@cloudflare/vitest-pool-workers"
         ],
-        "noEmit": true
+        "noEmit": true,
+        "paths": {
+            "@camp_candor/100.agent": ["./packages/100.agent/BEE.ts"],
+            "@camp_candor/006.focus/hunt": [
+                "./packages/dist/006.focus/hunt.d.ts"
+            ]
+        }
     },
     "include": ["src", "test", "vitest.config.ts", "worker-configuration.d.ts"],
-    "references": []
+    "references": [{ "path": "../../packages/006.focus" }]
 }
