@@ -10,42 +10,6 @@ import { createRequire } from 'module'
 const require = createRequire(import.meta.url)
 const exec = promisify(execCb)
 
-// ----------------------------------------------------------------------------
-// :: ESM-ONLY DEPENDENCY RESOLUTION SHIM (runner orchestration)
-// ----------------------------------------------------------------------------
-// Some workspace dependencies publish an import-only "exports" map with no
-// CommonJS "require" condition (e.g. @funtuantw/pi-agent-cf). Package pivots
-// are mounted through the CommonJS require hook, so those bare specifiers
-// fail with ERR_PACKAGE_PATH_NOT_EXPORTED even though a working dist entry
-// exists on disk. Redirect such specifiers to their dist entry so the tsx
-// require hook can transpile and load them for CJS callers. Falls through
-// to the original resolver untouched when the dist entry is absent.
-const ESM_ONLY_DIST_REDIRECTS: Record<string, string> = {
-    '@funtuantw/pi-agent-cf': 'dist/index.js',
-}
-{
-    const nodeModule: any = require('module')
-    const origResolveFilename = nodeModule._resolveFilename
-    if (typeof origResolveFilename === 'function') {
-        nodeModule._resolveFilename = function (
-            request: string,
-            ...rest: any[]
-        ) {
-            const rel = ESM_ONLY_DIST_REDIRECTS[request]
-            if (rel) {
-                const direct = path.resolve(
-                    import.meta.dirname,
-                    '../../node_modules',
-                    request,
-                    rel,
-                )
-                if (fs.existsSync(direct)) return direct
-            }
-            return origResolveFilename.call(this, request, ...rest)
-        }
-    }
-}
-
 // 1. Setup CLI
 program
     .option('--first')
@@ -167,26 +131,6 @@ const init = async () => {
         const LIBRARY = require(path.join(libPath, 'hunt'))
         global.LIBRARY = LIBRARY
         ;(globalThis as any).LIBRARY = LIBRARY
-
-        // Clean-exit orchestration: the immutable library CLOSE_TERMINAL
-        // teardown restores the terminal buffer (screen.leave + destroy) but
-        // the Node event loop stays pinned open by the raw console stdin
-        // handle, leaving a zombie process. The runner is the sanctioned
-        // orchestration layer, so it observes the terminal close completion
-        // and exits cleanly (code 0) once the Blessed teardown has flushed.
-        const origHunt = LIBRARY.hunt
-        let terminalClosed = false
-        LIBRARY.hunt = async (typ: string, bale: any) => {
-            const result = await origHunt(typ, bale)
-            if (
-                typ === '[Close action] Close Terminal' &&
-                !terminalClosed
-            ) {
-                terminalClosed = true
-                setTimeout(() => process.exit(0), 250)
-            }
-            return result
-        }
 
         // Task 5.2: Thin delegation to 00.library.unit BOOT_SWITCHBOARD when requested
         // Keeps apps/995.library/995.library/** untouched while allowing unified boot.
