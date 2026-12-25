@@ -1,0 +1,13 @@
+export const INIT_SPOKE = '[Spoke action] Init Spoke'
+export const VALIDATE_INGRESS_SPOKE = '[Spoke action] Validate Ingress Spoke'
+export const HEALTH_SPOKE = '[Spoke action] Health Spoke'
+export const ANCHOR_SPOKE = '[Spoke action] Anchor Spoke'
+export const VERIFY_PROVENANCE_SPOKE = '[Spoke action] Verify Provenance Spoke'
+export const SCRIM_TURN_SPOKE = '[Spoke action] Scrim Turn Spoke'
+export const TOGGLE_SPOKE = '[Spoke action] Toggle Spoke'
+export const PREPARE_SPOKE_SETTLEMENT =
+    '[Spoke action] Prepare Spoke Settlement'
+export const COMMIT_SPOKE_SETTLEMENT = '[Spoke action] Commit Spoke Settlement'
+export const LIST_SPOKE_SETTLEMENTS = '[Spoke action] List Spoke Settlements'
+export const START_LOOPBACK_SPOKE = '[Spoke action] Start Loopback Spoke'
+export const STOP_LOOPBACK_SPOKE = '[Spoke action] Stop Loopback Spoke'

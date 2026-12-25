@@ -16,6 +16,30 @@
             "import": "./hunt.ts",
             "require": "./hunt.ts",
             "default": "./hunt.ts"
+        },
+        "./07.spoke.unit/spoke.action": {
+            "types": "./07.spoke.unit/spoke.action.ts",
+            "import": "./07.spoke.unit/spoke.action.ts",
+            "require": "./07.spoke.unit/spoke.action.ts",
+            "default": "./07.spoke.unit/spoke.action.ts"
+        },
+        "./spoke-ingress": {
+            "types": "./07.spoke.unit/buz/ingress.buzz.ts",
+            "import": "./07.spoke.unit/buz/ingress.buzz.ts",
+            "require": "./07.spoke.unit/buz/ingress.buzz.ts",
+            "default": "./07.spoke.unit/buz/ingress.buzz.ts"
+        },
+        "./spoke-scrim": {
+            "types": "./07.spoke.unit/buz/scrim.buzz.ts",
+            "import": "./07.spoke.unit/buz/scrim.buzz.ts",
+            "require": "./07.spoke.unit/buz/scrim.buzz.ts",
+            "default": "./07.spoke.unit/buz/scrim.buzz.ts"
+        },
+        "./spoke-settlement": {
+            "types": "./07.spoke.unit/buz/settlement.buzz.ts",
+            "import": "./07.spoke.unit/buz/settlement.buzz.ts",
+            "require": "./07.spoke.unit/buz/settlement.buzz.ts",
+            "default": "./07.spoke.unit/buz/settlement.buzz.ts"
         }
     },
     "scripts": {

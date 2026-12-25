@@ -31,6 +31,9 @@ export function reducer(
         case Act.EDGE_MENU:
             return Buzz.edgeMenu(clone(model), act.bale, state)
 
+        case Act.SPOKE_MENU:
+            return Buzz.spokeMenu(clone(model), act.bale, state)
+
         default:
             return model
     }

@@ -10,6 +10,7 @@ import {
 } from './voicebox/persona.resolver.js'
 import { CharacterSessionBridge } from './voicebox/CharacterSessionBridge.js'
 import { SceneArbiterDO } from './arbiter/SceneArbiterDO.js'
+import { spoke3Routes } from './spoke3.routes.js'
 
 // ----------------------------------------------------------------------------
 // :: DETERMINISTIC LLM & DEVOPS SYSTEM PROMPT
@@ -125,6 +126,9 @@ app.get('/health', async (c) => {
     const bit = await agent.hunt(ActAgt.HEALTH_AGENT, { dat: { c } })
     return c.json(bit.agnBit.dat, 200)
 })
+
+// Spoke 3 Edge Gateway (Phase 8): stateless pre-DO airlock + /spoke/* routes
+app.route('/spoke', spoke3Routes)
 
 // Fast-Path Oracle Endpoint
 app.get('/oracle', async (c) => {
@@ -406,12 +410,42 @@ app.get('/api/scene/:sceneId/ws', async (c) => {
 export const runScheduledSceneReaper = async (
     env: FocusWorkerEnv,
     nowMs: number = Date.now(),
-): Promise<{ sweptScenes: string[]; wipedVoiceboxes: number }> => {
+): Promise<{
+    sweptScenes: string[]
+    wipedVoiceboxes: number
+    purgedSpokeScratch: number
+}> => {
     const sweptScenes: string[] = []
     let wipedVoiceboxes = 0
+    let purgedSpokeScratch = 0
+    const scratchCutoffMs = nowMs - 24 * 60 * 60 * 1000
+
+    const purgeSpokeScratchForScene = async (sceneId: string) => {
+        if (!env.SCENE_ARBITER) return
+        try {
+            const purgeStub = env.SCENE_ARBITER.get(
+                env.SCENE_ARBITER.idFromName(sceneId),
+            )
+            const purgeRes = await purgeStub.fetch(
+                'https://arbiter.internal/spoke/purge-scratch',
+                {
+                    method: 'POST',
+                    headers: { 'content-type': 'application/json' },
+                    body: JSON.stringify({ cutoffMs: scratchCutoffMs }),
+                },
+            )
+            const purgeBody = (await purgeRes.json().catch(() => null)) as any
+            if (typeof purgeBody?.purgedPreparedCount === 'number') {
+                purgedSpokeScratch += purgeBody.purgedPreparedCount
+            }
+        } catch {
+            // scratch purge is best-effort per scene
+        }
+    }
+
     try {
         if (!env.SCENE_ARBITER) {
-            return { sweptScenes, wipedVoiceboxes }
+            return { sweptScenes, wipedVoiceboxes, purgedSpokeScratch }
         }
         const registry = env.SCENE_ARBITER.get(
             env.SCENE_ARBITER.idFromName(SCENE_REGISTRY_ID),
@@ -429,6 +463,7 @@ export const runScheduledSceneReaper = async (
             if (!sceneId) {
                 continue
             }
+            await purgeSpokeScratchForScene(sceneId)
             const actorIds = Array.isArray(item?.actorIds)
                 ? item.actorIds.map((id: unknown) => String(id))
                 : []
@@ -470,10 +505,14 @@ export const runScheduledSceneReaper = async (
             }
             sweptScenes.push(sceneId)
         }
+
+        // Reclaim orphaned default-scene PREPARED scratch rows even when no
+        // scene registry entry has expired.
+        await purgeSpokeScratchForScene('default-scene')
     } catch {
         // reaper never throws; partial sweeps are reported as-is
     }
-    return { sweptScenes, wipedVoiceboxes }
+    return { sweptScenes, wipedVoiceboxes, purgedSpokeScratch }
 }
 
 export const AgentSessionDO = getActiveWorker().AgentSessionDO

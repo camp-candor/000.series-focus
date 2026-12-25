@@ -181,6 +181,12 @@ export class EdgeMenu implements Action {
     constructor(public bale: MenuBit) {}
 }
 
+export const SPOKE_MENU = '[Menu action] Spoke Menu'
+export class SpokeMenu implements Action {
+    readonly type = SPOKE_MENU
+    constructor(public bale: MenuBit) {}
+}
+
 export type Actions =
     | InitMenu
     | ClickupMenu
@@ -212,3 +218,4 @@ export type Actions =
     | AirlockMenu
     | ConductorMenu
     | EdgeMenu
+    | SpokeMenu

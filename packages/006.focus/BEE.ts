@@ -7,6 +7,7 @@ import HexmapUnit from './03.hexmap.unit/hexmap.unit.js'
 import AirlockUnit from './04.airlock.unit/airlock.unit.js'
 import VoiceboxUnit from './05.voicebox.unit/voicebox.unit.js'
 import ConductorUnit from './06.conductor.unit/conductor.unit.js'
+import SpokeUnit from './07.spoke.unit/spoke.unit.js'
 import CollectUnit from './97.collect.unit/collect.unit.js'
 import MenuUnit from './98.menu.unit/menu.unit.js'
 import BusUnit from './99.bus.unit/bus.unit.js'
@@ -25,6 +26,8 @@ import Voicebox from './05.voicebox.unit/fce/voicebox.interface.js'
 import { VoiceboxModel } from './05.voicebox.unit/voicebox.model.js'
 import Conductor from './06.conductor.unit/fce/conductor.interface.js'
 import { ConductorModel } from './06.conductor.unit/conductor.model.js'
+import SpokeState from './07.spoke.unit/fce/spoke.interface.js'
+import { SpokeModel } from './07.spoke.unit/spoke.model.js'
 import Collect from './97.collect.unit/fce/collect.interface.js'
 import { CollectModel } from './97.collect.unit/collect.model.js'
 import Menu from './98.menu.unit/fce/menu.interface.js'
@@ -40,6 +43,7 @@ export const list: Array<any> = [
     AirlockUnit,
     VoiceboxUnit,
     ConductorUnit,
+    SpokeUnit,
     CollectUnit,
     MenuUnit,
     BusUnit,
@@ -52,6 +56,7 @@ import * as reduceFromHexmap from './03.hexmap.unit/hexmap.reduce.js'
 import * as reduceFromAirlock from './04.airlock.unit/airlock.reduce.js'
 import * as reduceFromVoicebox from './05.voicebox.unit/voicebox.reduce.js'
 import * as reduceFromConductor from './06.conductor.unit/conductor.reduce.js'
+import * as reduceFromSpoke from './07.spoke.unit/spoke.reduce.js'
 import * as reduceFromCollect from './97.collect.unit/collect.reduce.js'
 import * as reduceFromMenu from './98.menu.unit/menu.reduce.js'
 import * as reduceFromBus from './99.bus.unit/bus.reduce.js'
@@ -64,6 +69,7 @@ export const reducer: any = {
     airlock: reduceFromAirlock.reducer,
     voicebox: reduceFromVoicebox.reducer,
     conductor: reduceFromConductor.reducer,
+    spoke: reduceFromSpoke.reducer,
     collect: reduceFromCollect.reducer,
     menu: reduceFromMenu.reducer,
     bus: reduceFromBus.reducer,
@@ -77,6 +83,7 @@ export default class UnitData implements Model {
     airlock: Airlock = new AirlockModel()
     voicebox: Voicebox = new VoiceboxModel()
     conductor: Conductor = new ConductorModel()
+    spoke: SpokeState = new SpokeModel()
     collect: Collect = new CollectModel()
     menu: Menu = new MenuModel()
     bus: Bus = new BusModel()

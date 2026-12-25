@@ -70,6 +70,7 @@ export const updateMenu = async (cpy: MenuModel, bal: MenuBit, ste: State) => {
         'Epistemic Airlock Menu',
         'Scene Conductor Menu',
         'Edge Switchboard Menu',
+        'SPOKE 3 BRIDGE MENU',
         'ROOT MENU',
     ]
 
@@ -150,6 +151,10 @@ export const updateMenu = async (cpy: MenuModel, bal: MenuBit, ste: State) => {
 
         case 'Edge Switchboard Menu':
             bit = await ste.hunt(ActMnu.EDGE_MENU, {})
+            return cpy
+
+        case 'SPOKE 3 BRIDGE MENU':
+            bit = await ste.hunt(ActMnu.SPOKE_MENU, {})
             return cpy
 
         default:

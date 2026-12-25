@@ -7,6 +7,9 @@
     "triggers": {
         "crons": ["0 3 * * *"],
     },
+    "vars": {
+        "SPOKE3_CONTRACT_VERSION": "v1.0.0-spoke3",
+    },
     "observability": {
         "enabled": true,
     },
@@ -44,6 +47,9 @@
             "workers_dev": true,
             "triggers": {
                 "crons": ["0 3 * * *"],
+            },
+            "vars": {
+                "SPOKE3_CONTRACT_VERSION": "v1.0.0-spoke3",
             },
             "ai": {
                 "binding": "AI",

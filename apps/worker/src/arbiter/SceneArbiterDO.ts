@@ -27,7 +27,19 @@ import {
     type TransformedObserverPercept,
     type TwoPhaseTx,
     type UnresolvedMysteryContract,
+    SPOKE3_WIRE_VERSION,
+    buildSpoke3AnchorPure,
+    buildSpoke3HealthPure,
+    verifyBeliefProvenancePure,
+    type SpokeState,
+    type QuarantineSparkNote,
 } from '@camp_candor/006.focus/hunt'
+import { sanitizeSceneId } from '@camp_candor/006.focus/spoke-ingress'
+import { formatRoleScrimmedTurn } from '@camp_candor/006.focus/spoke-scrim'
+import {
+    commitSpokeSettlementPure,
+    prepareSpokeSettlementPure,
+} from '@camp_candor/006.focus/spoke-settlement'
 import type { FocusWorkerEnv } from '../tools.custom.js'
 import {
     ARBITER_SCHEMA_VERSION,
@@ -63,6 +75,57 @@ export const MAX_WS_ATTACHMENT_BYTES = 2048
 
 const SCENE_REGISTRY_DDL = `CREATE TABLE IF NOT EXISTS scene_registry (scene_id TEXT PRIMARY KEY, actor_ids_json TEXT NOT NULL, expires_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)`
 
+const CREATE_FOCUS_SPOKE_META_SQL = `
+CREATE TABLE IF NOT EXISTS focus_spoke_meta (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    settlement_epoch INTEGER NOT NULL,
+    spoke_enabled INTEGER NOT NULL,
+    h_root TEXT NOT NULL,
+    updated_at INTEGER NOT NULL
+)`
+
+const CREATE_FOCUS_SPOKE_SETTLEMENTS_SQL = `
+CREATE TABLE IF NOT EXISTS focus_spoke_settlements (
+    idempotency_key TEXT PRIMARY KEY,
+    status TEXT NOT NULL,
+    payload_digest TEXT NOT NULL,
+    record_json TEXT NOT NULL,
+    updated_at INTEGER NOT NULL
+)`
+
+const CREATE_FOCUS_SPOKE_SPARKS_SQL = `
+CREATE TABLE IF NOT EXISTS focus_spoke_sparks (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    spark_id TEXT NOT NULL,
+    actor_id TEXT,
+    tier TEXT NOT NULL,
+    summary TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+)`
+
+const DEFAULT_SCRATCH_TTL_MS = 24 * 60 * 60 * 1000
+const DEFAULT_SPOKE_SCENE_ID = 'default-scene'
+
+const createEmptySpokeModel = (): SpokeState => ({
+    idx: '07.spoke',
+    spokeEnabled: true,
+    wireVersion: SPOKE3_WIRE_VERSION,
+    validatedCount: 0,
+    rejectedCount: 0,
+    healthProbeCount: 0,
+    anchorProbeCount: 0,
+    provenanceAuditCount: 0,
+    scrimProjectionCount: 0,
+    settlementEpoch: 0,
+    preparedIntents: {},
+    committedReceipts: {},
+    committedOrder: [],
+    quarantinedSparks: [],
+    loopbackRunning: false,
+    loopbackHost: '127.0.0.1',
+    loopbackPort: 8791,
+})
+
 const jsonResponse = (payload: unknown, status = 200): Response =>
     new Response(JSON.stringify(payload), {
         status,
@@ -83,6 +146,10 @@ export class SceneArbiterDO extends DurableObject<FocusWorkerEnv> {
 
     private activeLocks: Record<string, string> = {}
 
+    private spokeModel: SpokeState = createEmptySpokeModel()
+
+    private spokeSqlReady = false
+
     constructor(ctx: DurableObjectState, env: FocusWorkerEnv) {
         super(ctx, env)
         // Task 7.4: Hypervisor concurrency boot hydration barrier
@@ -91,7 +158,358 @@ export class SceneArbiterDO extends DurableObject<FocusWorkerEnv> {
             this.ctx.storage.sql.exec(SCENE_REGISTRY_DDL)
             this.state = hydrateArbiterStateFromSql(this.ctx.storage.sql)
             this.rebuildActiveLocksFromTransactions()
+            this.initAndHydrateSpoke3Ledger()
         })
+    }
+
+    /**
+     * Defensively bootstraps the Spoke 3 SQLite tables. No-op when the legacy
+     * mock storage stub lacks SQL support.
+     */
+    private ensureSpoke3Tables(): void {
+        try {
+            const sql = this.ctx.storage.sql
+            if (!sql) {
+                this.spokeSqlReady = false
+                return
+            }
+            sql.exec(CREATE_FOCUS_SPOKE_META_SQL)
+            sql.exec(CREATE_FOCUS_SPOKE_SETTLEMENTS_SQL)
+            sql.exec(CREATE_FOCUS_SPOKE_SPARKS_SQL)
+            this.spokeSqlReady = true
+        } catch {
+            this.spokeSqlReady = false
+        }
+    }
+
+    /**
+     * Cold-start hydration of the Spoke 3 2PC ledger so exact-once UUIDv7
+     * replays, settlement epochs, and Tier 2 quarantined sparks survive
+     * Durable Object hibernation and eviction.
+     */
+    private initAndHydrateSpoke3Ledger(): void {
+        this.ensureSpoke3Tables()
+        if (!this.spokeSqlReady) return
+        try {
+            const sql = this.ctx.storage.sql
+            const metaRows = sql
+                .exec(
+                    'SELECT settlement_epoch, spoke_enabled, h_root FROM focus_spoke_meta WHERE id = 1',
+                )
+                .toArray() as any[]
+            if (metaRows.length > 0) {
+                const row = metaRows[0]
+                this.spokeModel.settlementEpoch = Number(
+                    row.settlement_epoch ?? 0,
+                )
+                this.spokeModel.spokeEnabled =
+                    Number(row.spoke_enabled ?? 1) !== 0
+            }
+
+            const settlementRows = sql
+                .exec(
+                    'SELECT idempotency_key, status, payload_digest, record_json FROM focus_spoke_settlements ORDER BY updated_at ASC, idempotency_key ASC',
+                )
+                .toArray() as any[]
+            for (const row of settlementRows) {
+                const key = String(row.idempotency_key)
+                let parsed: any = null
+                try {
+                    parsed = JSON.parse(String(row.record_json || 'null'))
+                } catch {
+                    parsed = null
+                }
+                if (!parsed) continue
+                const status = String(row.status)
+                if (status === 'PREPARED') {
+                    this.spokeModel.preparedIntents[key] = parsed
+                } else if (status === 'COMMITTED') {
+                    this.spokeModel.committedReceipts[key] = parsed
+                    if (!this.spokeModel.committedOrder.includes(key)) {
+                        this.spokeModel.committedOrder.push(key)
+                    }
+                }
+            }
+
+            const sparkRows = sql
+                .exec(
+                    'SELECT spark_id, actor_id, tier, summary FROM focus_spoke_sparks ORDER BY seq ASC',
+                )
+                .toArray() as any[]
+            for (const row of sparkRows) {
+                const note: QuarantineSparkNote = {
+                    sparkId: String(row.spark_id),
+                    ...(row.actor_id !== null && row.actor_id !== undefined
+                        ? { actorId: String(row.actor_id) }
+                        : {}),
+                    tier: String(row.tier) as QuarantineSparkNote['tier'],
+                    summary: String(row.summary),
+                }
+                this.spokeModel.quarantinedSparks.push(note)
+            }
+        } catch {
+            // defensive: keep an empty ledger if hydration rows are corrupt
+        }
+    }
+
+    /**
+     * Lightweight state bridge projecting the arbiter's SQLite-hydrated state
+     * into the shape expected by the @camp_candor/006.focus pure Spoke 3
+     * evaluators without duplicating any belief, SAT, or SHA-256 math.
+     */
+    private buildSpokeStateView(sceneId: string): any {
+        const cast = {
+            idx: 'cast00',
+            actors: this.state.actors,
+            beliefs: this.state.beliefs,
+            mysteries: this.state.meta?.mysteries ?? {},
+            stateSnapshotHash: this.state.meta?.snapshotHash ?? '',
+            snapshotVersion: 0,
+        }
+        const sceneLifecycle = this.state.meta?.lifecycle ?? 'IDLE'
+        const fencingEpoch = this.state.meta?.fencingEpoch ?? 0
+        return {
+            value: {
+                cast,
+                airlock: { violations: [] },
+                conductor: {
+                    scenes: {
+                        [sceneId]: {
+                            lifecycle: sceneLifecycle,
+                            fencingEpoch,
+                        },
+                    },
+                },
+                spoke: this.spokeModel,
+            },
+        }
+    }
+
+    private resolveSpokeSceneId(request: Request, url: URL): string {
+        const fromHeader =
+            request.headers.get('X-Scene-Id') ??
+            request.headers.get('x-scene-id')
+        const fromQuery = url.searchParams.get('sceneId')
+        return sanitizeSceneId(
+            fromHeader ??
+                fromQuery ??
+                this.state.meta?.sceneId ??
+                DEFAULT_SPOKE_SCENE_ID,
+        )
+    }
+
+    private handleSpokeHealth(request: Request, url: URL): Response {
+        const sceneId = this.resolveSpokeSceneId(request, url)
+        const stateView = this.buildSpokeStateView(sceneId)
+        const receipt = buildSpoke3HealthPure(
+            this.spokeModel as any,
+            sceneId,
+            stateView,
+        )
+        return jsonResponse(receipt, 200)
+    }
+
+    private handleSpokeAnchor(request: Request, url: URL): Response {
+        const sceneId = this.resolveSpokeSceneId(request, url)
+        const stateView = this.buildSpokeStateView(sceneId)
+        const receipt = buildSpoke3AnchorPure(
+            this.spokeModel as any,
+            sceneId,
+            stateView,
+        )
+        return jsonResponse(receipt, 200)
+    }
+
+    private async handleSpokeVerify(request: Request): Promise<Response> {
+        // Parse/discard optional body so malformed payloads never crash the DO.
+        await request.json().catch(() => ({}))
+        const sceneId = sanitizeSceneId(
+            request.headers.get('X-Scene-Id') ?? this.state.meta?.sceneId,
+        )
+        const stateView = this.buildSpokeStateView(sceneId)
+        const receipt = verifyBeliefProvenancePure(stateView)
+        return jsonResponse(receipt, receipt.ok ? 200 : 422)
+    }
+
+    private async handleSpokePrepare(request: Request): Promise<Response> {
+        const body = (await request.json().catch(() => ({}))) as any
+        const sceneId = sanitizeSceneId(
+            body?.sceneId ?? this.state.meta?.sceneId,
+        )
+        const stateView = this.buildSpokeStateView(sceneId)
+        const result: any = prepareSpokeSettlementPure(
+            this.spokeModel as any,
+            body,
+            stateView,
+        )
+        if (!result.ok) {
+            return jsonResponse(result, result.httpStatus)
+        }
+
+        if (!this.spokeSqlReady) {
+            this.ensureSpoke3Tables()
+        }
+        if (
+            this.spokeSqlReady &&
+            !this.spokeModel.committedReceipts[result.idempotencyKey]
+        ) {
+            const intent =
+                this.spokeModel.preparedIntents[result.idempotencyKey]
+            if (intent) {
+                const nowMs = Date.now()
+                this.ctx.storage.transactionSync(() => {
+                    this.ctx.storage.sql.exec(
+                        `INSERT INTO focus_spoke_settlements (idempotency_key, status, payload_digest, record_json, updated_at) VALUES (?, 'PREPARED', ?, ?, ?) ON CONFLICT(idempotency_key) DO UPDATE SET status = 'PREPARED', payload_digest = excluded.payload_digest, record_json = excluded.record_json, updated_at = excluded.updated_at`,
+                        result.idempotencyKey,
+                        String(result.payloadDigest ?? ''),
+                        JSON.stringify(intent),
+                        nowMs,
+                    )
+                })
+            }
+        }
+        return jsonResponse(result, 200)
+    }
+
+    private async handleSpokeCommit(request: Request): Promise<Response> {
+        const body = (await request.json().catch(() => ({}))) as any
+        const sceneId = sanitizeSceneId(
+            body?.sceneId ?? this.state.meta?.sceneId,
+        )
+        const stateView = this.buildSpokeStateView(sceneId)
+        const beforeSparkCount = this.spokeModel.quarantinedSparks.length
+        const result: any = commitSpokeSettlementPure(
+            this.spokeModel as any,
+            body,
+            stateView,
+        )
+        if (!result.ok) {
+            return jsonResponse(result, result.httpStatus)
+        }
+        if (result.replayed === true) {
+            // Exact-once UUIDv7 replay directly from the hydrated ledger: zero writes.
+            return jsonResponse(result, 200)
+        }
+
+        // Synchronize the committed Tier 3 cast projection back onto arbiter state.
+        const updatedCast = stateView.value.cast
+        this.state.actors = updatedCast.actors
+        this.state.beliefs = updatedCast.beliefs
+        if (this.state.meta) {
+            this.state.meta.mysteries =
+                updatedCast.mysteries ?? this.state.meta.mysteries
+            const viewEpoch = Number(
+                stateView.value.conductor?.scenes?.[sceneId]?.fencingEpoch ?? 0,
+            )
+            if (viewEpoch > this.state.meta.fencingEpoch) {
+                this.state.meta.fencingEpoch = viewEpoch
+            }
+        }
+
+        const newSparks =
+            this.spokeModel.quarantinedSparks.slice(beforeSparkCount)
+        if (!this.spokeSqlReady) {
+            this.ensureSpoke3Tables()
+        }
+        if (this.spokeSqlReady) {
+            const nowMs = Date.now()
+            const defaultRoomId = this.state.meta?.roomId ?? 'default-room'
+            this.ctx.storage.transactionSync(() => {
+                const sql = this.ctx.storage.sql
+                for (const actorId of Object.keys(this.state.actors)) {
+                    const dossier = this.state.actors[actorId]
+                    const placement = this.state.placements[actorId] ?? {
+                        actorId,
+                        roomId: defaultRoomId,
+                        q: 0,
+                        r: 0,
+                        packedCell: packAxial(0, 0),
+                        facing: 0 as FacingSector,
+                    }
+                    upsertActorVectorRow(
+                        sql,
+                        actorId,
+                        dossier,
+                        placement,
+                        this.state.beliefs[actorId] || {},
+                        nowMs,
+                    )
+                }
+                if (this.state.meta) {
+                    upsertSceneMetaRow(sql, this.state.meta)
+                }
+                sql.exec(
+                    `INSERT INTO focus_spoke_meta (id, settlement_epoch, spoke_enabled, h_root, updated_at) VALUES (1, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET settlement_epoch = excluded.settlement_epoch, spoke_enabled = excluded.spoke_enabled, h_root = excluded.h_root, updated_at = excluded.updated_at`,
+                    this.spokeModel.settlementEpoch,
+                    this.spokeModel.spokeEnabled ? 1 : 0,
+                    String(result.resultingHRoot ?? ''),
+                    nowMs,
+                )
+                sql.exec(
+                    `INSERT INTO focus_spoke_settlements (idempotency_key, status, payload_digest, record_json, updated_at) VALUES (?, 'COMMITTED', ?, ?, ?) ON CONFLICT(idempotency_key) DO UPDATE SET status = 'COMMITTED', payload_digest = excluded.payload_digest, record_json = excluded.record_json, updated_at = excluded.updated_at`,
+                    result.idempotencyKey,
+                    String(result.payloadDigest ?? ''),
+                    JSON.stringify(result),
+                    nowMs,
+                )
+                for (const spark of newSparks) {
+                    sql.exec(
+                        `INSERT INTO focus_spoke_sparks (spark_id, actor_id, tier, summary, created_at) VALUES (?, ?, ?, ?, ?)`,
+                        spark.sparkId,
+                        spark.actorId ?? null,
+                        spark.tier,
+                        spark.summary,
+                        nowMs,
+                    )
+                }
+            })
+        }
+
+        return jsonResponse(result, 200)
+    }
+
+    private async handleSpokePurgeScratch(request: Request): Promise<Response> {
+        const body = (await request.json().catch(() => ({}))) as any
+        const cutoffMs =
+            typeof body?.cutoffMs === 'number' && Number.isFinite(body.cutoffMs)
+                ? Math.trunc(body.cutoffMs)
+                : Date.now() - DEFAULT_SCRATCH_TTL_MS
+        let purgedPreparedCount = 0
+
+        if (!this.spokeSqlReady) {
+            this.ensureSpoke3Tables()
+        }
+        if (this.spokeSqlReady) {
+            let expiredKeys: string[] = []
+            try {
+                const rows = this.ctx.storage.sql
+                    .exec(
+                        `SELECT idempotency_key FROM focus_spoke_settlements WHERE status = 'PREPARED' AND updated_at <= ?`,
+                        cutoffMs,
+                    )
+                    .toArray() as any[]
+                expiredKeys = rows.map((row) => String(row.idempotency_key))
+            } catch {
+                expiredKeys = []
+            }
+            if (expiredKeys.length > 0) {
+                this.ctx.storage.transactionSync(() => {
+                    const sql = this.ctx.storage.sql
+                    for (const key of expiredKeys) {
+                        sql.exec(
+                            `DELETE FROM focus_spoke_settlements WHERE idempotency_key = ? AND status = 'PREPARED'`,
+                            key,
+                        )
+                    }
+                })
+                for (const key of expiredKeys) {
+                    delete this.spokeModel.preparedIntents[key]
+                }
+                purgedPreparedCount = expiredKeys.length
+            }
+        }
+
+        return jsonResponse({ ok: true, purgedPreparedCount, cutoffMs }, 200)
     }
 
     private rebuildActiveLocksFromTransactions(): void {
@@ -225,6 +643,25 @@ export class SceneArbiterDO extends DurableObject<FocusWorkerEnv> {
             }
             if (request.method === 'GET' && path === '/registry/expired') {
                 return this.handleRegistryExpired(url)
+            }
+            // ---- Spoke 3 Edge Gateway (Phase 8) ----
+            if (request.method === 'GET' && path === '/spoke/health') {
+                return this.handleSpokeHealth(request, url)
+            }
+            if (request.method === 'GET' && path === '/spoke/anchor') {
+                return this.handleSpokeAnchor(request, url)
+            }
+            if (request.method === 'POST' && path === '/spoke/verify') {
+                return await this.handleSpokeVerify(request)
+            }
+            if (request.method === 'POST' && path === '/spoke/prepare') {
+                return await this.handleSpokePrepare(request)
+            }
+            if (request.method === 'POST' && path === '/spoke/commit') {
+                return await this.handleSpokeCommit(request)
+            }
+            if (request.method === 'POST' && path === '/spoke/purge-scratch') {
+                return await this.handleSpokePurgeScratch(request)
             }
             return jsonResponse({ ok: false, error: 'NOT_FOUND', path }, 404)
         } catch (err: any) {
@@ -716,67 +1153,55 @@ export class SceneArbiterDO extends DurableObject<FocusWorkerEnv> {
                 // ignore attachment refresh failures and continue to send
             }
             try {
-                if (meta.role === 'GM_ROOT') {
-                    ws.send(
-                        JSON.stringify({
-                            type: 'scene.turn',
-                            scope: 'GM_ROOT',
-                            sceneId: this.state.meta?.sceneId,
-                            epoch: entry.epoch,
-                            seq: entry.seq,
-                            turnId: entry.turnId,
-                            speakerId: entry.speakerId,
-                            gmTurn: entry.gmTurn,
-                            visibleToActorIds: entry.visibleToActorIds,
-                        }),
-                    )
-                } else {
-                    if (!entry.visibleToActorIds.includes(meta.viewerActorId)) {
-                        continue
-                    }
-                    if (meta.viewerActorId === entry.speakerId) {
-                        ws.send(
-                            JSON.stringify({
-                                type: 'scene.turn',
-                                scope: 'ACTOR_VIEW',
-                                sceneId: this.state.meta?.sceneId,
-                                epoch: entry.epoch,
-                                seq: entry.seq,
-                                turnId: entry.turnId,
-                                percept: {
-                                    observerId: meta.viewerActorId,
-                                    sourceActorId: entry.speakerId,
-                                    heardText: entry.gmTurn.spokenText,
-                                    seenActions: [],
-                                    microTells: [],
-                                    interlocutorPercept:
-                                        entry.gmTurn.interlocutorPercept,
-                                    acousticHeard: true,
-                                    opticalSeen: false,
-                                    acousticClarity: 'CLEAR',
-                                    visualQualityBp: 0,
-                                },
-                            }),
-                        )
-                    } else {
-                        const percept =
-                            entry.perceptionsByActor[meta.viewerActorId]
-                        if (!percept) {
-                            continue
-                        }
-                        ws.send(
-                            JSON.stringify({
-                                type: 'scene.turn',
-                                scope: 'ACTOR_VIEW',
-                                sceneId: this.state.meta?.sceneId,
-                                epoch: entry.epoch,
-                                seq: entry.seq,
-                                turnId: entry.turnId,
-                                percept,
-                            }),
-                        )
+                if (
+                    meta.role === 'ACTOR_VIEW' &&
+                    !entry.visibleToActorIds.includes(meta.viewerActorId)
+                ) {
+                    continue
+                }
+
+                let perceptionsByActor = entry.perceptionsByActor
+                if (
+                    meta.role === 'ACTOR_VIEW' &&
+                    meta.viewerActorId === entry.speakerId
+                ) {
+                    perceptionsByActor = {
+                        ...entry.perceptionsByActor,
+                        [meta.viewerActorId]: {
+                            observerId: meta.viewerActorId,
+                            sourceActorId: entry.speakerId,
+                            heardText: entry.gmTurn.spokenText,
+                            seenActions: [],
+                            microTells: [],
+                            interlocutorPercept:
+                                entry.gmTurn.interlocutorPercept,
+                            acousticHeard: true,
+                            opticalSeen: false,
+                            acousticClarity: 'CLEAR',
+                            visualQualityBp: 0,
+                        },
                     }
                 }
+
+                const scrimmed = formatRoleScrimmedTurn({
+                    role: meta.role,
+                    sceneId: this.state.meta?.sceneId ?? DEFAULT_SPOKE_SCENE_ID,
+                    observerId: meta.viewerActorId,
+                    fencingEpoch: entry.epoch,
+                    envelope: entry.gmTurn as unknown as CharacterTurnEnvelope,
+                    perceptionsByActor,
+                })
+
+                const payload: Record<string, unknown> = {
+                    type: 'scene.turn',
+                    scope: meta.role,
+                    seq: entry.seq,
+                    ...(scrimmed as unknown as Record<string, unknown>),
+                }
+                if (meta.role === 'GM_ROOT') {
+                    payload.gmTurn = entry.gmTurn
+                }
+                ws.send(JSON.stringify(payload))
             } catch {
                 // closed client socket: skip without aborting broadcast
             }
@@ -1249,6 +1674,9 @@ export class SceneArbiterDO extends DurableObject<FocusWorkerEnv> {
                 leaseExpiries: {},
             }
             this.activeLocks = {}
+            this.spokeModel = createEmptySpokeModel()
+            this.spokeSqlReady = false
+            this.ensureSpoke3Tables()
             return jsonResponse({ ok: true, wiped: true })
         }
 

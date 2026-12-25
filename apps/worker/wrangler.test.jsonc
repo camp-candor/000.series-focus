@@ -5,6 +5,9 @@
     "compatibility_date": "2026-01-07",
     "compatibility_flags": ["nodejs_compat"],
 
+    "vars": {
+        "SPOKE3_CONTRACT_VERSION": "v1.0.0-spoke3",
+    },
     "observability": {
         "enabled": false,
     },

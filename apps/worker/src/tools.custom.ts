@@ -13,6 +13,7 @@ import { redactSecrets } from './redaction.js'
 export interface FocusWorkerEnv extends Omit<Env, 'AGENT_SESSION'> {
     SCENE_ARBITER?: DurableObjectNamespace
     AGENT_SESSION?: DurableObjectNamespace
+    SPOKE3_CONTRACT_VERSION?: string
 }
 
 export interface ActorToolSessionContext {

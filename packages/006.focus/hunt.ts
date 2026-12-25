@@ -40,6 +40,7 @@ export * as ActHex from './03.hexmap.unit/hexmap.action.js'
 export * as ActAir from './04.airlock.unit/airlock.action.js'
 export * as ActVbx from './05.voicebox.unit/voicebox.action.js'
 export * as ActCnd from './06.conductor.unit/conductor.action.js'
+export * as ActSpk from './07.spoke.unit/spoke.action.js'
 export type {
     ActorDossier,
     SomaticVector,
@@ -151,4 +152,71 @@ export {
     createDivergenceCounter,
     recordDivergenceFailure,
 } from './06.conductor.unit/buz/circuit.buzz.js'
+export {
+    SPOKE3_WIRE_VERSION,
+    SPOKE3_DEFAULT_SCENE_ID,
+    FORBIDDEN_CREDENTIAL_QUERY_KEYS,
+    FORBIDDEN_RAW_MUTATION_KEYS,
+    FORBIDDEN_XML_INJECTION_PATTERNS,
+} from './07.spoke.unit/fce/spoke.interface.js'
+export type {
+    Spoke3Operation,
+    Spoke3ClearanceRole,
+    Spoke3IngressErrorCode,
+    Spoke3IngressEnvelope,
+    Spoke3IngressResult,
+    Spoke3HealthReceipt,
+    Spoke3AnchorReceipt,
+    Spoke3ProvenanceAuditReceipt,
+    GmRootScrimmedTurn,
+    ActorViewScrimmedTurn,
+    RoleScrimmedTurnReceipt,
+    ScrimTurnInput,
+} from './07.spoke.unit/fce/spoke.interface.js'
+export type { default as SpokeState } from './07.spoke.unit/fce/spoke.interface.js'
+export {
+    sanitizeSceneId,
+    scanQueryStringForCredentials,
+    containsXmlRailInjection,
+    containsRawMutationCommand,
+    validateSpoke3IngressEnvelope,
+    formatRoleScrimmedTurn,
+    buildSpoke3HealthPure,
+    buildSpoke3AnchorPure,
+    verifyBeliefProvenancePure,
+} from './07.spoke.unit/spoke.buzzer.js'
+export {
+    DEFAULT_SPOKE3_LOOPBACK_HOST,
+    DEFAULT_SPOKE3_LOOPBACK_PORT,
+    MAX_SPOKE3_SETTLEMENT_RECEIPTS,
+} from './07.spoke.unit/fce/spoke.interface.js'
+export type {
+    ProjectionTier,
+    Spoke3SettlementErrorCode,
+    SomaticSettlementUpdate,
+    HorizonSettlementUpdate,
+    BeliefSettlementUpdate,
+    MysterySettlementUpdate,
+    QuarantineSparkNote,
+    Spoke3SettlementEnvelope,
+    PreparedSettlementIntent,
+    Spoke3PrepareReceipt,
+    Spoke3CommitReceipt,
+    Spoke3SettlementErrorReceipt,
+    Spoke3LoopbackRequest,
+    Spoke3LoopbackResponse,
+    Spoke3LoopbackHandle,
+    Spoke3LoopbackServerFactory,
+} from './07.spoke.unit/fce/spoke.interface.js'
+export {
+    sha256HexPure,
+    canonicalJsonPure,
+    isValidUuidV7,
+    computeEpistemicSettlementDigest,
+    prepareSpokeSettlementPure,
+    commitSpokeSettlementPure,
+    getActiveSpoke3LoopbackHandle,
+    handleSpoke3LoopbackRequest,
+    createDefaultNodeFocusLoopbackFactory,
+} from './07.spoke.unit/spoke.buzzer.js'
 export default sim
