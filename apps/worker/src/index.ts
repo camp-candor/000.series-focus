@@ -67,7 +67,7 @@ agent.hunt(ActAgt.INIT_AGENT, {
 const app = new Hono<{ Bindings: FocusWorkerEnv }>()
 
 // Singleton registry instance tracking scene TTLs for the daily cron reaper.
-export const SCENE_REGISTRY_ID = '__SCENE_REGISTRY__'
+const SCENE_REGISTRY_ID = '__SCENE_REGISTRY__'
 
 // ----------------------------------------------------------------------------
 // :: SCENE INGRESS HELPERS (PHASE 9)
